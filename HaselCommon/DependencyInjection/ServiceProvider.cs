@@ -176,6 +176,16 @@ public class ServiceProvider : IServiceProvider, IServiceProviderIsService, IDis
         return null;
     }
 
+    private T TrackDisposable<T>(T instance)
+    {
+        if (instance is IAsyncDisposable asyncDisposable)
+            _disposables.Add(asyncDisposable);
+        else if (instance is IDisposable disposable)
+            _disposables.Add(disposable);
+
+        return instance;
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _disposables.DisposeAsync().ConfigureAwait(false);
