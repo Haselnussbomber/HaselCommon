@@ -266,6 +266,16 @@ public class DependencyInjectionGenerator : IIncrementalGenerator
         sb.AppendLine("    private readonly global::System.Collections.Generic.List<object> _disposables = [];");
         sb.AppendLine("    private readonly global::System.Threading.Lock _disposablesLock = new();");
         sb.AppendLine();
+        sb.AppendLine("    public object? GetService(global::System.Type serviceType)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        return Resolve(serviceType, false);");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    public bool IsService(global::System.Type serviceType)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        return Resolve(serviceType, true) != null;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
         sb.AppendLine("    private T TrackDisposable<T>(T instance)");
         sb.AppendLine("    {");
         sb.AppendLine("        if (instance is global::System.IDisposable or global::System.IAsyncDisposable)");
@@ -328,8 +338,8 @@ public class DependencyInjectionGenerator : IIncrementalGenerator
             sb.AppendLine();
         }
 
-        // Generate GetService(Type serviceType)
-        sb.AppendLine("    public object? GetService(global::System.Type serviceType)");
+        // Generate private Resolve function
+        sb.AppendLine("    private object? Resolve(global::System.Type serviceType, bool check)");
         sb.AppendLine("    {");
 
         foreach (var group in byClass)
@@ -342,7 +352,7 @@ public class DependencyInjectionGenerator : IIncrementalGenerator
             var resolveExpr = first.IsSingleton ? propName : instExpr;
 
             sb.AppendLine($"        if (serviceType == typeof({fullClassTypeName}))");
-            sb.AppendLine($"            return {resolveExpr};");
+            sb.AppendLine($"            return check ? true : {resolveExpr};");
         }
 
         foreach (var group in byDuplicateServiceType)
@@ -352,37 +362,10 @@ public class DependencyInjectionGenerator : IIncrementalGenerator
             var methodName = GetPropertyName(classSymbol, fullClassTypeName);
 
             sb.AppendLine($"        if (serviceType == typeof({fullClassTypeName}))");
-            sb.AppendLine($"            return {methodName}();");
+            sb.AppendLine($"            return check ? true : {methodName}();");
         }
 
         sb.AppendLine("        return null;");
-        sb.AppendLine("    }");
-        sb.AppendLine();
-
-        // Generate IsService
-        sb.AppendLine("    public bool IsService(Type serviceType)");
-        sb.AppendLine("    {");
-        foreach (var group in byClass)
-        {
-            var classSymbol = (INamedTypeSymbol)group.Key!;
-            var fullClassTypeName = classSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-
-            // Direct implementation type check
-            sb.AppendLine($"        if (serviceType == typeof({fullClassTypeName}))");
-            sb.AppendLine($"            return true;");
-
-            // Service type checks (if different and not DuplicateStrategy.Append)
-            foreach (var reg in group)
-            {
-                var serviceTypeName = reg.ServiceType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                if (serviceTypeName != fullClassTypeName && reg.DuplicateStrategy != DuplicateStrategy.Append)
-                {
-                    sb.AppendLine($"        if (serviceType == typeof({serviceTypeName}))");
-                    sb.AppendLine($"            return true;");
-                }
-            }
-        }
-        sb.AppendLine("        return false;");
         sb.AppendLine("    }");
         sb.AppendLine();
 
