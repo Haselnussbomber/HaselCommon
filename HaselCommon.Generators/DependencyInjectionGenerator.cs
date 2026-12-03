@@ -328,8 +328,8 @@ public class DependencyInjectionGenerator : IIncrementalGenerator
             sb.AppendLine();
         }
 
-        // Generate Resolve(Type serviceType)
-        sb.AppendLine("    public object? Resolve(global::System.Type serviceType)");
+        // Generate GetService(Type serviceType)
+        sb.AppendLine("    public object? GetService(global::System.Type serviceType)");
         sb.AppendLine("    {");
 
         foreach (var group in byClass)

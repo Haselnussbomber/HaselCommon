@@ -85,7 +85,7 @@ public class ServiceProvider : IServiceProvider, IServiceProviderIsService, IDis
 
             foreach (var resolver in _resolvers)
             {
-                var types = resolver.Resolve(itemType);
+                var types = resolver.GetService(itemType);
                 if (types is IEnumerable<object> enumerable)
                     list.AddRange(enumerable);
             }
@@ -110,7 +110,7 @@ public class ServiceProvider : IServiceProvider, IServiceProviderIsService, IDis
 
         foreach (var resolver in _resolvers)
         {
-            var instance = resolver.Resolve(serviceType);
+            var instance = resolver.GetService(serviceType);
             if (instance != null)
                 return instance;
         }
