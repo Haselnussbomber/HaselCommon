@@ -85,7 +85,9 @@ public class ServiceProvider : IServiceProvider, IServiceProviderIsService, IDis
 
             foreach (var resolver in _resolvers)
             {
-                list.AddRange(resolver.ResolveAll(itemType));
+                var types = resolver.Resolve(itemType);
+                if (types is IEnumerable<object> enumerable)
+                    list.AddRange(enumerable);
             }
 
             foreach (var descriptor in _descriptors)
