@@ -48,6 +48,7 @@ public class DependencyInjectionGenerator : IIncrementalGenerator
         INamedTypeSymbol classSymbol,
         ITypeSymbol serviceType,
         bool isSingleton,
+        bool isTransient,
         DuplicateStrategy duplicateStrategy,
         string? factoryMethod,
         List<ITypeSymbol> constructorParameters)
@@ -55,6 +56,7 @@ public class DependencyInjectionGenerator : IIncrementalGenerator
         public INamedTypeSymbol ClassSymbol { get; } = classSymbol;
         public ITypeSymbol ServiceType { get; } = serviceType;
         public bool IsSingleton { get; } = isSingleton;
+        public bool IsTransient { get; } = isTransient;
         public DuplicateStrategy DuplicateStrategy { get; } = duplicateStrategy;
         public string? FactoryMethod { get; } = factoryMethod;
         public List<ITypeSymbol> ConstructorParameters { get; } = constructorParameters;
@@ -108,7 +110,7 @@ public class DependencyInjectionGenerator : IIncrementalGenerator
             var ctorParams = factory == null ? GetConstructorParameters(classSymbol) : [];
 
             list ??= [];
-            list.Add(new ServiceInfo(classSymbol, serviceType, isSingleton, duplicate, factory, ctorParams));
+            list.Add(new ServiceInfo(classSymbol, serviceType, isSingleton, isTransient, duplicate, factory, ctorParams));
         }
 
         return list;
@@ -275,24 +277,33 @@ public class DependencyInjectionGenerator : IIncrementalGenerator
         sb.AppendLine("    }");
         sb.AppendLine();
 
-        var singletons = services
-            .Where(s => s.IsSingleton)
+        var servicesByClassSymbol = services
             .GroupBy(s => s.ClassSymbol, SymbolEqualityComparer.Default);
 
         var enumerables = services
             .Where(s => s.DuplicateStrategy == DuplicateStrategy.Append)
             .GroupBy(s => s.ServiceType, SymbolEqualityComparer.Default);
 
-        // Generate properties (singletons)
-        foreach (var group in singletons)
+        // Generate properties
+        foreach (var group in servicesByClassSymbol)
         {
+            var service = group.First();
             var fullClassTypeName = group.Key!.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             var propName = GetPropertyName(group.Key);
-            var instExpr = GetInstExpr(services, group.First(), fullClassTypeName, "        ");
+            var instExpr = GetInstExpr(services, service, fullClassTypeName, "        ");
 
             sb.AppendLine($"    private {fullClassTypeName} {propName}");
             sb.AppendLine("    {");
-            sb.AppendLine($"        get => field ??= TrackDisposable({instExpr});");
+
+            if (service.IsSingleton)
+            {
+                sb.AppendLine($"        get => field ??= TrackDisposable({instExpr});");
+            }
+            else if (service.IsTransient)
+            {
+                sb.AppendLine($"        get => {instExpr};");
+            }
+
             sb.AppendLine("    }");
             sb.AppendLine();
         }
@@ -326,16 +337,14 @@ public class DependencyInjectionGenerator : IIncrementalGenerator
         sb.AppendLine("    private object? Resolve(global::System.Type serviceType, bool check)");
         sb.AppendLine("    {");
 
-        foreach (var group in singletons)
+        foreach (var group in servicesByClassSymbol)
         {
             var first = group.First();
             var fullClassTypeName = group.Key!.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             var propName = GetPropertyName(group.Key);
-            var instExpr = GetInstExpr(services, first, fullClassTypeName, "            ");
-            var resolveExpr = first.IsSingleton ? propName : instExpr;
 
             sb.AppendLine($"        if (serviceType == typeof({fullClassTypeName}))");
-            sb.AppendLine($"            return check ? this : {resolveExpr};");
+            sb.AppendLine($"            return check ? this : {propName};");
         }
 
         foreach (var group in enumerables)
@@ -417,7 +426,7 @@ public class DependencyInjectionGenerator : IIncrementalGenerator
             if (p.ToDisplayString() == "System.IServiceProvider" || p.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::System.IServiceProvider")
                 return "sp";
 
-            if (services.FirstOrDefault(si => SymbolEqualityComparer.Default.Equals(si.ClassSymbol, p)) is { } service && service.IsSingleton)
+            if (services.FirstOrDefault(si => SymbolEqualityComparer.Default.Equals(si.ClassSymbol, p)) is { } service)
                 return GetPropertyName(p);
 
             return $"sp.GetRequiredService<{p.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}>()";
